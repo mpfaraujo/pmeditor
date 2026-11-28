@@ -588,7 +588,7 @@ export default function QuestionRendererBase({ content, mode, fragmentRender, ba
         if (child.type === "credits") {
           return (
             <p key={key} className="credits" {...scopeAttrs}>
-              {renderInline(child)}
+              {child.content?.map((c, ci) => <React.Fragment key={ci}>{renderInline(c)}</React.Fragment>)}
             </p>
           );
         }
@@ -995,6 +995,25 @@ export default function QuestionRendererBase({ content, mode, fragmentRender, ba
             <React.Fragment key={i}>{renderInline(li)}</React.Fragment>
           ))}
         </ul>
+      );
+    }
+
+    // Poema/créditos dentro de alternativa: sem isso caem no fallback de <span> e os versos viram uma linha só
+    if (node.type === "poem") {
+      return (
+        <div className="poem">
+          {node.content?.map((verse, i) => (
+            <div key={i} className="poem-verse">{renderInline(verse)}</div>
+          ))}
+        </div>
+      );
+    }
+
+    if (node.type === "credits") {
+      return (
+        <p className="credits">
+          {node.content?.map((c, i) => <React.Fragment key={i}>{renderInline(c)}</React.Fragment>)}
+        </p>
       );
     }
 

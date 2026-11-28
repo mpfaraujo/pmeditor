@@ -1180,8 +1180,12 @@ export function buildBlocksFromLatex(schema: Schema, rawLatex: string): PMNode[]
       if (!dataBoxType) {
         pushTextAsParagraphs(body);
       } else {
-        const innerBlocks = buildBlocksFromLatex(schema, body);
-        blocks.push(dataBoxType.create(null, innerBlocks));
+        // Opção \begin{databox}[wide] → largura 70%; sem opção → 50% (default do schema)
+        const optMatch = body.match(/^\[(\w*)\]\s*/);
+        const width = optMatch?.[1] === "wide" ? "70" : "50";
+        const innerBody = optMatch ? body.slice(optMatch[0].length) : body;
+        const innerBlocks = buildBlocksFromLatex(schema, innerBody);
+        blocks.push(dataBoxType.create({ width }, innerBlocks));
       }
       i = blockEnd;
       continue;
