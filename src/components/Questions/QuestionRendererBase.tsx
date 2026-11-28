@@ -55,9 +55,17 @@ type Props = {
   lineMap?: CanonicalLineMap | null;
   /** Layout atual da prova — seleciona qual sub-mapa usar */
   layoutKey?: "2col" | "1col" | "acessivel";
+  /** Questão MCQ convertida em discursiva na prova: não desenha as alternativas */
+  semAlternativas?: boolean;
+  /** Altura (cm) do retângulo de resposta; 0/undefined = sem retângulo */
+  espacoRespostaCm?: number;
+  /** Diagramar: alterar altura (cm) ou remover (0) */
+  onEspacoRespostaCommit?: (cm: number) => void;
 };
 
-export default function QuestionRendererBase({ content, mode, fragmentRender, baseTextSections, onToggleBaseTextSection, permutation, imageWidthProp, imageAlignProp, onImageResizeCommit, dataBoxWidthProp, onDataBoxWidthCommit, inlineOptions, onToggleInlineOptions, lineMap, layoutKey }: Props) {
+export default function QuestionRendererBase({ content, mode, fragmentRender, baseTextSections, onToggleBaseTextSection, permutation, imageWidthProp, imageAlignProp, onImageResizeCommit, dataBoxWidthProp, onDataBoxWidthCommit, inlineOptions, onToggleInlineOptions, lineMap, layoutKey, semAlternativas, espacoRespostaCm, onEspacoRespostaCommit }: Props) {
+  const [espacoDragCm, setEspacoDragCm] = React.useState<number | null>(null);
+  const espacoDragRef = React.useRef<{ startY: number; startCm: number; lastCm: number } | null>(null);
   const [imageWidthOverrides, setImageWidthOverrides] = React.useState<
     Record<string, number>
   >({});
@@ -384,10 +392,61 @@ export default function QuestionRendererBase({ content, mode, fragmentRender, ba
         }
       }
 
-      if (qNode.type === "options") {
+      if (qNode.type === "options" && !semAlternativas) {
         allOptions.push(...renderOptions(qNode, `${keyPrefix}-opts-${j}`));
       }
     });
+
+    // Espaço para resposta: último bloco de .question-text. Assim a camada de
+    // medição já mede a altura e a fragmentação o trata como bloco único
+    // (nunca dividido). Controles ficam DENTRO do retângulo: não mudam a altura.
+    const espacoCm = espacoDragCm ?? espacoRespostaCm ?? 0;
+    if (mode === "prova" && espacoCm > 0) {
+      allBlocks.push(
+        <div key={`${keyPrefix}-espaco-resposta`} className="espaco-resposta" style={{ height: `${espacoCm}cm` }}>
+          <span className="espaco-resposta-label">Resposta</span>
+          {onEspacoRespostaCommit && (
+            <div className="print:hidden no-print">
+              <button
+                type="button"
+                onClick={() => onEspacoRespostaCommit(0)}
+                className="absolute right-1 top-1 rounded px-1 text-xs text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                title="Remover espaço para resposta"
+              >
+                ×
+              </button>
+              <div
+                className="absolute bottom-0 left-0 right-0 flex h-3 cursor-ns-resize select-none items-center justify-center text-[10px] text-slate-300 hover:bg-slate-50 hover:text-slate-500"
+                title="Arraste para ajustar a altura"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                  espacoDragRef.current = { startY: e.clientY, startCm: espacoCm, lastCm: espacoCm };
+                }}
+                onPointerMove={(e) => {
+                  const d = espacoDragRef.current;
+                  if (!d || !(e.buttons & 1)) return;
+                  const PX_POR_CM = 96 / 2.54;
+                  const cm = Math.max(1, Math.round((d.startCm + (e.clientY - d.startY) / PX_POR_CM) * 2) / 2);
+                  if (cm !== d.lastCm) {
+                    d.lastCm = cm;
+                    setEspacoDragCm(cm);
+                  }
+                }}
+                onPointerUp={() => {
+                  const d = espacoDragRef.current;
+                  espacoDragRef.current = null;
+                  setEspacoDragCm(null);
+                  if (d && d.lastCm !== d.startCm) onEspacoRespostaCommit(d.lastCm);
+                }}
+              >
+                {espacoCm.toLocaleString("pt-BR")} cm
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
 
     // Aplicar filtro de fragmentação (índices 1-based)
     const blocks = fragmentRender?.textBlocks

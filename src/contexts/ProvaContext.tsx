@@ -52,10 +52,6 @@ export type ProvaConfig = {
   questionHeaderVariant: 0 | 1 | 2 | 3 | 4;
 
   // trilha "diagramar" (aditivo; vazio = comportamento clássico)
-  imageOverrides?: Record<
-    string, // questionId
-    Record<string, { align?: "left" | "center" | "right"; widthCm?: number }> // imageId → override
-  >;
   pontuacoes?: Record<string, string>; // questionId (expandido, ex: "abc#2") → texto livre
   rodapeMensagem?: string; // substitui "Tipo X" no rodapé central
   numeracaoFixa?: boolean; // true = numeração segue ordem de selectedQuestions, não pós-paginação
@@ -66,6 +62,9 @@ export type ProvaConfig = {
   inlineOptions?: string[]; // questionIds com alternativas em linha (oneparchoices)
   dataBoxWidths?: Record<string, number>; // `${questionId}:${boxKey}` → largura %
   hiddenBaseTextLabels?: string[]; // `${scopeKey}::${textId}` com rótulo "Texto X" oculto
+  imageWidths?: Record<string, number>; // imageId → largura em px
+  semAlternativas?: string[]; // questionIds (expandidos, ex.: "abc#2") convertidos em discursiva
+  espacosResposta?: Record<string, number>; // questionId expandido → altura do retângulo em cm
 };
 
 export type Selection =

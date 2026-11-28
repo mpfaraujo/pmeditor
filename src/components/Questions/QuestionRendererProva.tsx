@@ -35,8 +35,11 @@ type Props = {
   onToggleInlineOptions?: () => void;
   lineMap?: CanonicalLineMap | null;
   layoutKey?: "2col" | "1col" | "acessivel";
+  semAlternativas?: boolean;
+  espacoRespostaCm?: number;
+  onEspacoRespostaCommit?: (cm: number) => void;
 };
 
-export default function QuestionRendererProva({ content, fragmentRender, baseTextSections, onToggleBaseTextSection, permutation, imageWidthProp, onImageResizeCommit, dataBoxWidthProp, onDataBoxWidthCommit, inlineOptions, onToggleInlineOptions, lineMap, layoutKey }: Props) {
-  return <QuestionRendererBase content={content} mode="prova" fragmentRender={fragmentRender} baseTextSections={baseTextSections} onToggleBaseTextSection={onToggleBaseTextSection} permutation={permutation} imageWidthProp={imageWidthProp} onImageResizeCommit={onImageResizeCommit} dataBoxWidthProp={dataBoxWidthProp} onDataBoxWidthCommit={onDataBoxWidthCommit} inlineOptions={inlineOptions} onToggleInlineOptions={onToggleInlineOptions} lineMap={lineMap} layoutKey={layoutKey} />;
+export default function QuestionRendererProva({ content, fragmentRender, baseTextSections, onToggleBaseTextSection, permutation, imageWidthProp, onImageResizeCommit, dataBoxWidthProp, onDataBoxWidthCommit, inlineOptions, onToggleInlineOptions, lineMap, layoutKey, semAlternativas, espacoRespostaCm, onEspacoRespostaCommit }: Props) {
+  return <QuestionRendererBase content={content} mode="prova" fragmentRender={fragmentRender} baseTextSections={baseTextSections} onToggleBaseTextSection={onToggleBaseTextSection} permutation={permutation} imageWidthProp={imageWidthProp} onImageResizeCommit={onImageResizeCommit} dataBoxWidthProp={dataBoxWidthProp} onDataBoxWidthCommit={onDataBoxWidthCommit} inlineOptions={inlineOptions} onToggleInlineOptions={onToggleInlineOptions} lineMap={lineMap} layoutKey={layoutKey} semAlternativas={semAlternativas} espacoRespostaCm={espacoRespostaCm} onEspacoRespostaCommit={onEspacoRespostaCommit} />;
 }
