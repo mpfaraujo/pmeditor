@@ -1029,3 +1029,27 @@
   font-size: 0.88em;
   color: #444;
 }
+
+/* ====== ESPAÇO PARA RESPOSTA (diagramar) ======
+   Bloco único dentro de .question-text: medido pela camada de medição e
+   nunca dividido pela fragmentação (corta só entre blocos). Sem margin:
+   o espaçamento vem do space-y-2 do .question-text. */
+.espaco-resposta {
+  position: relative;
+  box-sizing: border-box;
+  border: 1px solid #000;
+  border-radius: 2px;
+}
+
+/* Rótulo absoluto: não altera a altura medida do retângulo */
+.espaco-resposta-label {
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  font-size: 9pt;
+  font-weight: 700;
+  text-decoration: underline;
+  color: #444;
+  line-height: 1;
+  pointer-events: none;
+}

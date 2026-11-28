@@ -227,3 +227,41 @@ export function buildItemDoc(item: PMNode | null): PMNode | null {
   if (nodes.length === 0) return null;
   return wrapAsQuestionDoc(nodes);
 }
+
+// ===== Converter em discursiva / espaço para resposta (trilha diagramar) =====
+
+const normalizarTipo = (s: unknown) =>
+  (s ?? "").toString().normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+export function isMCQMeta(meta: any): boolean {
+  if (!meta) return false;
+  if (meta.gabarito?.kind === "mcq") return true;
+  return normalizarTipo(meta.tipo) === "multipla escolha";
+}
+
+export function isDiscursivaMeta(meta: any): boolean {
+  if (!meta) return false;
+  if (meta.gabarito?.kind === "essay") return true;
+  return normalizarTipo(meta.tipo) === "discursiva";
+}
+
+/** Conteúdo da alternativa `alt` como doc `block+` (resposta esperada de questão convertida). */
+export function extractCorrectOptionDoc(content: any, alt: Alt | null): any | null {
+  if (!alt) return null;
+  try {
+    const doc = typeof content === "string" ? JSON.parse(content) : content;
+    const stack: any[] = [doc];
+    while (stack.length) {
+      const n = stack.pop();
+      if (!n || typeof n !== "object") continue;
+      if (n.type === "option" && n.attrs?.letter === alt) {
+        const blocks = Array.isArray(n.content) && n.content.length ? n.content : null;
+        return blocks ? { type: "doc", content: blocks } : null;
+      }
+      if (Array.isArray(n.content)) stack.push(...n.content);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}

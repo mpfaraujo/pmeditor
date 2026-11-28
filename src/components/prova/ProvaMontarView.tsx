@@ -60,6 +60,9 @@ import {
   extractAltFromMetadata,
   extractEssayRubric,
   extractItemRubrics,
+  isMCQMeta,
+  isDiscursivaMeta,
+  extractCorrectOptionDoc,
   safeParseDoc,
   findSetNode,
   splitSetNode,
@@ -254,7 +257,9 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
     setCommittedSpacers(prev => new Map(prev).set(key, h));
 
   // Larguras de imagens comprometidas (dispara re-paginação no pointerup)
-  const [committedImageWidths, setCommittedImageWidths] = useState<Record<string, number>>({});
+  const [committedImageWidths, setCommittedImageWidths] = useState<Record<string, number>>(
+    () => provaConfig.imageWidths ?? {}
+  );
   const [hiddenBaseTextLabels, setHiddenBaseTextLabels] = useState<Set<string>>(
     () => new Set(provaConfig.hiddenBaseTextLabels ?? [])
   );
@@ -296,6 +301,33 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
     () => new Set(provaConfig.inlineOptions ?? [])
   );
 
+  // Converter em discursiva / espaço para resposta: sem estado local, os
+  // controles (só no diagramar) escrevem direto no contexto.
+  const semAlternativasSet = useMemo(
+    () => new Set(provaConfig.semAlternativas ?? []),
+    [provaConfig.semAlternativas]
+  );
+  const toggleSemAlternativas = (id: string) => {
+    const ligando = !semAlternativasSet.has(id);
+    if (
+      ligando &&
+      !window.confirm(
+        "Converter esta questão em discursiva (sem alternativas)?\n\nConfira se o enunciado não faz referência às alternativas."
+      )
+    ) return;
+    const next = new Set(semAlternativasSet);
+    if (ligando) next.add(id);
+    else next.delete(id);
+    updateProvaConfig({ semAlternativas: [...next] });
+  };
+  const espacosResposta = provaConfig.espacosResposta ?? {};
+  const setEspacoResposta = (id: string, cm: number) => {
+    const next = { ...(provaConfig.espacosResposta ?? {}) };
+    if (cm > 0) next[id] = cm;
+    else delete next[id];
+    updateProvaConfig({ espacosResposta: next });
+  };
+
   // Espelha no contexto os ajustes feitos no preview, para sobreviverem à troca
   // de página (/diagramar → /montar). Chaves são ids, não índices.
   useEffect(() => {
@@ -303,9 +335,10 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
       inlineOptions: [...inlineOptionsSet],
       dataBoxWidths: committedDataBoxWidths,
       hiddenBaseTextLabels: [...hiddenBaseTextLabels],
+      imageWidths: committedImageWidths,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inlineOptionsSet, committedDataBoxWidths, hiddenBaseTextLabels]);
+  }, [inlineOptionsSet, committedDataBoxWidths, hiddenBaseTextLabels, committedImageWidths]);
 
   // Cache de textos base (baseTextId → conteúdo PMNode)
   const [baseTextCache, setBaseTextCache] = useState<Map<string, PMNode>>(new Map());
@@ -442,7 +475,10 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
     // set_questions receba sua própria permutação. Com orderedList, getLetrasOpcoes
     // encontraria as opções de TODOS os itens do conjunto numa única chamada.
     // Filtra setBase (sem opções) para não distorcer a contagem de balanceamento.
-    const questoesParaTipos = (expandedQuestions as any[]).filter((q: any) => !q.__setBase);
+    // Convertidas em discursiva também ficam fora (sem alternativas para permutar).
+    const questoesParaTipos = (expandedQuestions as any[]).filter(
+      (q: any) => !q.__setBase && !semAlternativasSet.has(q?.metadata?.id)
+    );
     const tipos = gerarTiposDeProva(questoesParaTipos, numTipos, userSeed);
     setTiposGerados(tipos);
     setTipoAtual(1);
@@ -762,8 +798,7 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
   useEffect(() => {
     setSpacers(new Map());
     setCommittedSpacers(new Map());
-    setCommittedImageWidths({});
-    // inlineOptionsSet não é zerado: chaves são ids e o ajuste deve sobreviver à troca de página
+    // inlineOptionsSet e committedImageWidths não são zerados: chaves são ids e o ajuste deve sobreviver à troca de página
   }, [expandedQuestionsKey]);
 
   // Monta grupos explícitos de set (base + itens) pelo parentId
@@ -809,6 +844,8 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
         provaConfig.logoUrl,
         committedImageWidthsKey,
         [...inlineOptionsSet].sort(),
+        [...semAlternativasSet].sort(),
+        provaConfig.espacosResposta ?? {},
       ])
     : "";
 
@@ -1214,12 +1251,13 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
     const out: Record<number, Alt> = {};
     expandedQuestions.forEach((q: any, idx) => {
       if ((q as any)?.__setBase) return;
+      if (semAlternativasSet.has((q as any)?.metadata?.id)) return; // convertida em discursiva
       const alt = extractAltFromMetadata((q as any)?.metadata);
       const printNum = printNumberMap.get(idx);
       if (alt && printNum && printNum > 0) out[printNum] = alt;
     });
     return out;
-  }, [expandedQuestions, printNumberMap]);
+  }, [expandedQuestions, printNumberMap, semAlternativasSet]);
 
   // Mapa de printNum → questão (correto mesmo com set_questions expandidos)
   const questoesPorNumero = useMemo(() => {
@@ -1248,6 +1286,13 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
       const printNum = printNumberMap.get(idx);
       if (!printNum || printNum <= 0) return;
 
+      // Objetiva convertida em discursiva: resposta esperada = alternativa correta
+      if (semAlternativasSet.has((q as any)?.metadata?.id)) {
+        const doc = extractCorrectOptionDoc((q as any)?.content, extractAltFromMetadata((q as any)?.metadata));
+        if (doc) out[printNum] = [doc];
+        return;
+      }
+
       // Questão simples com rubric no metadata
       const rubric = extractEssayRubric((q as any)?.metadata);
       if (rubric) {
@@ -1262,7 +1307,7 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
       }
     });
     return out;
-  }, [expandedQuestions, printNumberMap]);
+  }, [expandedQuestions, printNumberMap, semAlternativasSet]);
 
   const totalQuestoes = expandedQuestions.filter((q: any) => !(q as any)?.__setBase).length;
 
@@ -1420,6 +1465,43 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
   </div>
 ) : (
           <div className="questao-item">
+            {/* Diagramar: controles da questão. Altura zero no fluxo (não entra na
+                medição) e fora da impressão. */}
+            {variant === "diagramar" && questionId && (!frag || frag.first) && (() => {
+              const meta = (question as any).metadata;
+              const ehMCQ = isMCQMeta(meta);
+              const convertida = semAlternativasSet.has(questionId);
+              const podeEspaco = (isDiscursivaMeta(meta) || convertida) && !espacosResposta[questionId];
+              if (!ehMCQ && !podeEspaco) return null;
+              return (
+                <div className="relative h-0 print:hidden no-print">
+                  <div className="absolute right-0 -top-4 z-10 flex gap-1">
+                    {podeEspaco && (
+                      <button
+                        type="button"
+                        onClick={() => setEspacoResposta(questionId, 4)}
+                        className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 hover:bg-slate-200"
+                        title="Insere um retângulo para a resposta (ajustável)"
+                      >
+                        + Espaço p/ resposta
+                      </button>
+                    )}
+                    {ehMCQ && (
+                      <button
+                        type="button"
+                        onClick={() => toggleSemAlternativas(questionId)}
+                        className={`rounded px-1.5 py-0.5 text-[10px] ${
+                          convertida ? "bg-primary text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        }`}
+                        title="Remove as alternativas só nesta prova"
+                      >
+                        {convertida ? "Discursiva ✓" : "Tornar discursiva"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
             {(!frag || frag.first) && (
               <div className="questao-header-linha">
                 {provaConfig.layoutType === "acessivel" ? (
@@ -1459,7 +1541,7 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
                 [&_img]:!my-0
               "
             >
-              <QuestionRenderer content={(question as any).content} fragmentRender={fragmentRender} permutation={permutation} imageWidthProp={committedImageWidths} onImageResizeCommit={handleImageResizeCommit} dataBoxWidthProp={questionId ? getDataBoxWidthProp(questionId) : {}} onDataBoxWidthCommit={questionId ? makeDataBoxWidthCommit(questionId) : undefined} inlineOptions={inlineOptionsSet.has(questionId ?? "")} onToggleInlineOptions={questionId ? () => handleToggleInlineOptions(questionId) : undefined} baseTextSections={baseTextSectionsForRender} onToggleBaseTextSection={handleToggleBaseTextSection} lineMap={questionLineMap} layoutKey={layoutKey} />
+              <QuestionRenderer content={(question as any).content} fragmentRender={fragmentRender} permutation={permutation} imageWidthProp={committedImageWidths} onImageResizeCommit={handleImageResizeCommit} dataBoxWidthProp={questionId ? getDataBoxWidthProp(questionId) : {}} onDataBoxWidthCommit={questionId ? makeDataBoxWidthCommit(questionId) : undefined} inlineOptions={inlineOptionsSet.has(questionId ?? "")} onToggleInlineOptions={questionId ? () => handleToggleInlineOptions(questionId) : undefined} baseTextSections={baseTextSectionsForRender} onToggleBaseTextSection={handleToggleBaseTextSection} lineMap={questionLineMap} layoutKey={layoutKey} semAlternativas={semAlternativasSet.has(questionId ?? "")} espacoRespostaCm={questionId && (isDiscursivaMeta((question as any).metadata) || semAlternativasSet.has(questionId)) ? espacosResposta[questionId] : undefined} onEspacoRespostaCommit={variant === "diagramar" && questionId ? (cm) => setEspacoResposta(questionId, cm) : undefined} />
             </div>
           </div>
         )}
