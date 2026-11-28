@@ -8,6 +8,8 @@
   --col-gap: 1cm;
   --col-gap-half: 0.5cm;
   --questoes-width: 18cm;
+  /* Altura fixa do rodapé: a linha divisória das colunas termina exatamente no traço dele */
+  --footer-h: 0.82cm;
 }
 
 .prova-page {
@@ -31,6 +33,24 @@
   bottom: 1.5cm;
   left: 1.5cm;
   right: 1.5cm;
+  height: var(--footer-h);
+  box-sizing: border-box;
+}
+
+/* Páginas de 2 colunas: a área das questões ocupa a página até o traço do
+   rodapé, para a linha divisória (.questoes-container::before) ter SEMPRE o
+   mesmo tamanho — do topo das questões ao rodapé — com colunas curtas ou
+   cheias. As colunas continuam com a altura do próprio conteúdo
+   (align-items: flex-start). Não afeta páginas de 1 coluna nem outras telas. */
+.prova-page:has(> .questoes-container > .coluna-2) {
+  display: flex;
+  flex-direction: column;
+}
+
+.prova-page:has(> .questoes-container > .coluna-2) > .questoes-container {
+  flex: 1 0 auto;
+  /* + 0.4cm (~15px): a linha termina um pouco acima do traço do rodapé */
+  margin-bottom: calc(var(--footer-h) + 0.4cm);
 }
 
 .prova-header {
@@ -412,6 +432,13 @@
 
   margin-bottom: 0.5cm;
   min-width: 0;
+}
+
+/* Último item da coluna nas páginas reais (tela/impressão): sem o respiro de
+   baixo, que só esticaria a coluna (e a linha divisória) para além do texto.
+   NÃO vale na camada de medição (fora de .a4-sheet) — a paginação não muda. */
+.a4-sheet .coluna > .questao-item-wrapper:last-child {
+  margin-bottom: 0;
 }
 
 /* quando allow-break estiver ligado, libera de verdade */

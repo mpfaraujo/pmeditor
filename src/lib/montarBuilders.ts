@@ -1,7 +1,18 @@
 // Funções puras compartilhadas entre /montar e /diagramar.
 
 export const PAGE_HEIGHT = 1183;
-export const SAFETY_PX = 100;
+// Margem de segurança: espaço deixado livre no pé de cada página, além do rodapé.
+//
+// TEMPORÁRIO (2026-11-28): reduzido de 100 para 70.
+// Por que mudou: com 100 sobrava um espaço em branco grande no pé das páginas —
+// uma questão que visivelmente cabia ia para a página seguinte, desperdiçando folha.
+// Com 70, no pior caso o texto termina ~8px acima do traço do rodapé (a
+// fragmentação ainda tolera +10px além da capacidade — FIT_EPS em pagination.ts).
+// Por que pode ter que voltar para 100: a impressão às vezes desenha o texto um
+// pouco diferente da tela (quebra de linha, fórmulas, fontes) e a questão ganha
+// uma linha a mais no papel. Se alguma questão encostar/passar do rodapé no PDF,
+// voltar para 100 (ou 80 como meio-termo).
+export const SAFETY_PX = 70;
 
 export type Alt = "A" | "B" | "C" | "D" | "E";
 

@@ -630,6 +630,14 @@ async function main() {
   } else queuePath = resolve(dataDir, "import-queue.json");
   if (!existsSync(queuePath)) { console.error(`❌ Fila não encontrada: ${queuePath}`); process.exit(1); }
   const queue: QueueEntry[] = JSON.parse(readFileSync(queuePath, "utf-8"));
+  // --propose-map arquivo.json: { "<índice na fila>": "<id existente>" }
+  const proposeMapPath = args.get("propose-map") as string | undefined;
+  const proposeMap = new Map<number, string>(
+    proposeMapPath
+      ? Object.entries(JSON.parse(readFileSync(resolve(process.cwd(), proposeMapPath), "utf-8")) as Record<string, string>)
+          .map(([k, v]) => [Number(k), v])
+      : []
+  );
   const reviewHintsByQueueIndex = reviewReportPath
     ? associateReviewHints(
         queue,
@@ -749,6 +757,17 @@ async function main() {
     } catch (e: any) {
       registrarErroDaEntrada(`build error: ${e.message}`);
       console.log(`  ✘ ${i + 1} build error: ${e.message}`);
+      continue;
+    }
+    // --propose-map: entrada da fila → id de questão existente. Pula a criação
+    // (e a detecção de duplicata, que falha quando as alternativas mudaram) e
+    // envia direto como proposta de alteração da questão indicada.
+    const proposeTarget = proposeMap.get(queueIndex);
+    if (proposeTarget) {
+      if (dryRun) { ok++; console.log(`  · ${i + 1} [dry-run] proposta → ${proposeTarget}`); continue; }
+      const propResult = await proposeQuestion(proposeTarget, payload, apiBase, token);
+      if (propResult.ok) { ok++; console.log(`  ✓ ${i + 1} proposta enviada → ${proposeTarget.slice(0, 8)}...`); }
+      else { registrarErroDaEntrada(propResult.error ?? "propose falhou", proposeTarget); console.log(`  ✘ ${i + 1} propose falhou: ${propResult.error}`); }
       continue;
     }
     if (dryRun) { ok++; continue; }

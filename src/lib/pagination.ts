@@ -174,8 +174,21 @@ function isPaginationDebugEnabled(): boolean {
   }
 }
 
+/** Quantos cálculos recentes ficam guardados para o export de debug. */
+const PAGINATION_CALCS_MAX = 20;
+
 function writePaginationDebug(payload: any) {
-  if (!isPaginationDebugEnabled() || typeof window === "undefined") return;
+  if (typeof window === "undefined") return;
+  // SEMPRE guarda os últimos cálculos (alturas usadas, capacidades, resultado),
+  // para o export de debug mostrar o que o cálculo realmente viu — a medição
+  // do export é refeita na hora e pode divergir da usada na paginação.
+  const calcsKey = "__PMEDITOR_PAGINATION_CALCS__";
+  const calcs = Array.isArray((window as any)[calcsKey]) ? (window as any)[calcsKey] : [];
+  calcs.push({ at: new Date().toISOString(), ...payload });
+  if (calcs.length > PAGINATION_CALCS_MAX) calcs.splice(0, calcs.length - PAGINATION_CALCS_MAX);
+  (window as any)[calcsKey] = calcs;
+
+  if (!isPaginationDebugEnabled()) return;
   (window as any).__PMEDITOR_PAGINATION_DEBUG__ = payload;
   console.log("[pagination-debug]", payload);
 }
@@ -1758,6 +1771,8 @@ export function calculatePageLayout(
     ));
     writePaginationDebug({
       mode: "optimized",
+      columns: config.columns,
+      skipHeader: !!config.skipHeader,
       questionCount,
       firstPageCapacity,
       otherPageCapacity,
@@ -1786,6 +1801,8 @@ export function calculatePageLayout(
   ));
   writePaginationDebug({
     mode: "linear",
+    columns: config.columns,
+    skipHeader: !!config.skipHeader,
     questionCount,
     firstPageCapacity,
     otherPageCapacity,

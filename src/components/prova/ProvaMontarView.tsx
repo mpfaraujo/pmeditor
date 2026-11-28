@@ -1125,6 +1125,11 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
             : { kind: it.kind, q: it.q, first: it.first, from: it.from, to: it.to, textBlockCount: it.textBlockCount, assertiveListFrag: it.assertiveListFrag }
         ),
       })),
+      // Últimos cálculos de paginação com as alturas que o cálculo REALMENTE usou
+      // (rawHeights acima é medido de novo no export e pode divergir)
+      paginationCalcs: Array.isArray((window as any).__PMEDITOR_PAGINATION_CALCS__)
+        ? (window as any).__PMEDITOR_PAGINATION_CALCS__
+        : [],
       paginationTrace: Array.isArray((window as any).__PMEDITOR_PAGINATION_DEBUG_TRACE__)
         ? (window as any).__PMEDITOR_PAGINATION_DEBUG_TRACE__
         : [],

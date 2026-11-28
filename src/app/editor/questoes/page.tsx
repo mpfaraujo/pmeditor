@@ -256,6 +256,7 @@ export default function QuestoesPage() {
       toast({
         title: "Página já selecionada",
         description: "Todas as questões visíveis nesta página já estão selecionadas.",
+        duration: 2500,
       });
       return;
     }
@@ -274,6 +275,7 @@ export default function QuestoesPage() {
     toast({
       title: "Página selecionada",
       description: `${toAdd.length} questão(ões) visíveis adicionadas à seleção.`,
+      duration: 2500,
     });
   };
 
