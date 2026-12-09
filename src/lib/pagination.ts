@@ -102,6 +102,14 @@
  * para suportar blocos: a partição acontece fora deste arquivo.
  *
  * Testes: "[skipHeader] ..." em src/tests/pagination/layout.test.ts
+ *
+ * 7. Quebra manual (breaksBefore) — /diagramar
+ * ─────────────────────────────────────────────
+ * Só no caminho LINEAR. Antes de posicionar a questão i marcada:
+ * "coluna" → avança se a coluna atual tem conteúdo (used > 0);
+ * "pagina" → fecha a página se ela tem conteúdo. Slot vazio → marca inerte.
+ * Nunca cria página vazia, então não aciona o bug do item 1.
+ * distributeQuestionsOptimized NÃO conhece quebras.
  * ════════════════════════════════════════════════════════════════════════
  */
 
@@ -160,6 +168,11 @@ export interface PaginationConfig {
    * a 1ª página usa a mesma capacidade das demais. Ver decisão 6 no cabeçalho.
    */
   skipHeader?: boolean;
+  /**
+   * Quebra manual (/diagramar): índice expandido → a questão começa na próxima
+   * coluna ou na próxima página. Só no caminho LINEAR. Ver decisão 7 no cabeçalho.
+   */
+  breaksBefore?: Map<number, "coluna" | "pagina">;
 }
 
 // Altura reservada para o footer (margin + padding + texto): ~1.1cm = 31px
@@ -717,7 +730,8 @@ export function distributeQuestionsAcrossPages(
   firstPageCapacity: number,
   otherPageCapacity: number,
   columns: 1 | 2,
-  measureItemsRef: HTMLElement
+  measureItemsRef: HTMLElement,
+  breaksBefore?: Map<number, "coluna" | "pagina">
 ): PageLayout[] {
   const newPages: PageLayout[] = [];
   let page: PageLayout = { coluna1: [], coluna2: [], remainingHeight: 0 };
@@ -789,6 +803,17 @@ export function distributeQuestionsAcrossPages(
 
   for (let i = 0; i < questionCount; i++) {
     const fullH = questionHeights[i] ?? 0;
+
+    // Quebra manual (decisão 7): só avança se o slot/página atual tem conteúdo.
+    // Slot já vazio → marca inerte. Assim a quebra NUNCA cria página vazia.
+    const quebra = breaksBefore?.get(i);
+    if (quebra === "coluna") {
+      if (used > 0) nextColumnOrPage();
+    } else if (quebra === "pagina" && !isEmptyPage(page)) {
+      if (columns === 2 && col === "coluna1") nextColumnOrPage();
+      nextColumnOrPage();
+    }
+
     const cap = getCap();
 
     // ✅ só entra como "full" se realmente couber
@@ -1797,7 +1822,8 @@ export function calculatePageLayout(
     firstPageCapacity,
     otherPageCapacity,
     config.columns,
-    refs.measureItemsRef
+    refs.measureItemsRef,
+    config.breaksBefore
   ));
   writePaginationDebug({
     mode: "linear",

@@ -148,6 +148,7 @@ export function usePagination({
   const setGroups = config.setGroups ?? [];
   const spacers = config.spacers;
   const skipHeader = config.skipHeader ?? false;
+  const breaksBefore = config.breaksBefore;
 
   useEffect(() => {
     if (!enabled) {
@@ -206,6 +207,7 @@ export function usePagination({
             setGroups,
             spacers,
             skipHeader,
+            breaksBefore,
           },
           {
             firstPageRef: measureFirstPageRef.current,

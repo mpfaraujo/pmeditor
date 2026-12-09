@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RefreshCw, Save } from "lucide-react";
 import { useProva, type ColunasMistas, type ProvaConfig } from "@/contexts/ProvaContext";
 import { useAuth } from "@/contexts/AuthContext";
 import ProvaMontarView from "@/components/prova/ProvaMontarView";
+import { SalvarProvaDialog } from "@/components/prova/SalvarProvaDialog";
 import { LogoPicker } from "@/components/editor/LogoPicker";
 import { Button } from "@/components/ui/button";
 import { WorkspaceShell } from "@/components/workspace/WorkspaceShell";
@@ -21,6 +22,7 @@ import {
   numeracaoPrevista,
   ordenarPorBloco,
   somarPontos,
+  temQuimica,
   trechoInicial,
 } from "@/lib/diagramar";
 
@@ -105,7 +107,9 @@ function useAplicarColunasMistas() {
 }
 
 function AbaProva({ onAbrirLogo }: { onAbrirLogo: () => void }) {
-  const { provaConfig, updateProvaConfig } = useProva();
+  const { provaConfig, updateProvaConfig, selectedQuestions } = useProva();
+  const quimica = useMemo(() => temQuimica(selectedQuestions), [selectedQuestions]);
+  const tabela = provaConfig.tabelaPeriodica;
   const aplicarMistas = useAplicarColunasMistas();
   const set = (patch: Partial<ProvaConfig>) => updateProvaConfig(patch);
   const semLogo = !provaConfig.logoUrl;
@@ -233,6 +237,27 @@ function AbaProva({ onAbrirLogo }: { onAbrirLogo: () => void }) {
         />
         <Label htmlFor="dg-gabarito" className="text-sm">Incluir gabarito</Label>
       </section>
+
+      {quimica && (
+        <section className="flex items-center gap-2">
+          <Checkbox
+            id="dg-tabela"
+            checked={!!tabela}
+            onCheckedChange={(v) => set({ tabelaPeriodica: v ? { size: tabela?.size ?? "a4-landscape" } : null })}
+          />
+          <Label htmlFor="dg-tabela" className="text-sm">Tabela periódica</Label>
+          {tabela && (
+            <select
+              value={tabela.size}
+              onChange={(e) => set({ tabelaPeriodica: { size: e.target.value as "a4-landscape" | "meia-folha" } })}
+              className="ml-auto rounded border border-slate-300 px-1.5 py-0.5 text-xs"
+            >
+              <option value="a4-landscape">A4 paisagem</option>
+              <option value="meia-folha">Meia folha</option>
+            </select>
+          )}
+        </section>
+      )}
     </div>
   );
 }
@@ -248,6 +273,9 @@ function LinhaOrdem({
   destino,
   dicaBloco,
   onAlternarBloco,
+  quebra,
+  colunasQuebra,
+  onQuebra,
 }: {
   pos: number;
   total: number;
@@ -261,6 +289,12 @@ function LinhaOrdem({
   destino?: 1 | 2;
   dicaBloco?: string;
   onAlternarBloco?: () => void;
+  /** Quebra manual atual da questão */
+  quebra?: "coluna" | "pagina";
+  /** Colunas do bloco da questão (1 = só "próxima página") */
+  colunasQuebra: 1 | 2;
+  /** undefined = controle desabilitado (1ª questão do bloco) */
+  onQuebra?: (q: "coluna" | "pagina" | undefined) => void;
 }) {
   const [valor, setValor] = useState(String(pos + 1));
   useEffect(() => setValor(String(pos + 1)), [pos]);
@@ -315,6 +349,22 @@ function LinhaOrdem({
             {dicaBloco ? " *" : ""}
           </button>
         )}
+        <label className="mt-1 flex items-center gap-1 text-[11px] text-slate-600">
+          Começar na
+          <select
+            value={quebra === "coluna" && colunasQuebra === 1 ? "pagina" : quebra ?? ""}
+            disabled={!onQuebra}
+            onChange={(e) => onQuebra?.((e.target.value || undefined) as "coluna" | "pagina" | undefined)}
+            title={onQuebra ? undefined : "Primeira questão do bloco: já começa no topo"}
+            className={`rounded border px-1 py-0.5 text-[11px] disabled:opacity-40 ${
+              quebra ? "border-[#FBC02D] bg-[#FFF8E1] font-semibold text-slate-800" : "border-slate-300"
+            }`}
+          >
+            <option value="">sequência</option>
+            {colunasQuebra === 2 && <option value="coluna">próxima coluna</option>}
+            <option value="pagina">próxima página</option>
+          </select>
+        </label>
       </div>
       <div className="flex shrink-0 flex-col">
         <button
@@ -341,7 +391,14 @@ function LinhaOrdem({
 }
 
 function AbaOrdem() {
-  const { selectedQuestions, selections, updateColumnLayout, provaConfig } = useProva();
+  const { selectedQuestions, selections, updateColumnLayout, provaConfig, updateProvaConfig } = useProva();
+  const quebras = provaConfig.quebras ?? {};
+  const setQuebra = (id: string, q: "coluna" | "pagina" | undefined) => {
+    const next = { ...quebras };
+    if (q) next[id] = q;
+    else delete next[id];
+    updateProvaConfig({ quebras: next });
+  };
   const aplicarMistas = useAplicarColunasMistas();
   const mistas = provaConfig.layoutType !== "acessivel" ? provaConfig.colunasMistas : undefined;
   // Rascunho de troca de bloco: marcar várias questões sem renumerar; só reorganiza ao Aplicar
@@ -379,12 +436,15 @@ function AbaOrdem() {
     return outras.length ? `Move junto ${outras.map((n) => `Q${n}`).join(", ")} (mesmo texto base)` : undefined;
   };
 
-  const renderLinha = (q: any, pos: number) => {
+  const renderLinha = (q: any, pos: number, primeiraDoBloco: boolean) => {
     const nums = faixaPorPos.get(pos) ?? [];
     const numeros = nums.length > 1 ? `Q${nums[0]}–${nums[nums.length - 1]}` : `Q${nums[0] ?? "?"}`;
     const meta = q.metadata ?? {};
     const titulo = [meta.disciplina, meta.assunto].filter(Boolean).join(" · ");
     const id: string | undefined = meta.id;
+    const bloco = mistas && id ? blocoDaQuestao(selectedQuestions, mistas, id) : undefined;
+    const colunasQuebra: 1 | 2 =
+      provaConfig.layoutType === "acessivel" ? 1 : bloco ?? (Number(provaConfig.columns) === 1 ? 1 : 2);
     return (
       <LinhaOrdem
         key={id ?? pos}
@@ -394,7 +454,10 @@ function AbaOrdem() {
         titulo={titulo}
         trecho={trechoInicial(q.content)}
         onMover={(destino) => mover(pos, destino)}
-        bloco={mistas && id ? blocoDaQuestao(selectedQuestions, mistas, id) : undefined}
+        bloco={bloco}
+        quebra={id ? quebras[id] : undefined}
+        colunasQuebra={colunasQuebra}
+        onQuebra={id && !primeiraDoBloco ? (v) => setQuebra(id, v) : undefined}
         destino={cfgRascunho && id ? blocoDaQuestao(selectedQuestions, cfgRascunho, id) : undefined}
         dicaBloco={mistas ? dicaGrupo(pos) : undefined}
         onAlternarBloco={
@@ -445,7 +508,7 @@ function AbaOrdem() {
               {sec.titulo} ({sec.itens.length})
             </h3>
             {sec.itens.length ? (
-              sec.itens.map(({ q, pos }) => renderLinha(q, pos))
+              sec.itens.map(({ q, pos }, k) => renderLinha(q, pos, k === 0))
             ) : (
               <p className="rounded-md border border-dashed border-slate-300 p-2 text-xs text-slate-500">
                 Nenhuma questão neste bloco.
@@ -463,7 +526,7 @@ function AbaOrdem() {
         Digite a nova posição e tecle Enter. As outras deslizam. Questões que compartilham texto base
         ficam juntas na prova, mesmo se separadas aqui.
       </p>
-      {selectedQuestions.map((q, pos) => renderLinha(q, pos))}
+      {selectedQuestions.map((q, pos) => renderLinha(q, pos, pos === 0))}
     </div>
   );
 }
@@ -516,11 +579,13 @@ function AbaPontos() {
 
 export default function DiagramarProvaPage() {
   const router = useRouter();
-  const { provaConfig, updateProvaConfig, selectedQuestions } = useProva();
+  const { provaConfig, updateProvaConfig, selectedQuestions, selections } = useProva();
   const { isLoggedIn, defaultProfessor, defaultDisciplina, defaultInstituicao, defaultLogoUrl } = useAuth();
   const [aba, setAba] = useState<Aba>("prova");
   const [logoOpen, setLogoOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [repaginarSinal, setRepaginarSinal] = useState(0);
+  const [salvarOpen, setSalvarOpen] = useState(false);
 
   useEffect(() => setMounted(true), []);
 
@@ -576,6 +641,27 @@ export default function DiagramarProvaPage() {
           <OpcaoBotao ativo={aba === "prova"} onClick={() => setAba("prova")}>Prova</OpcaoBotao>
           <OpcaoBotao ativo={aba === "ordem"} onClick={() => setAba("ordem")}>Ordem ({selectedQuestions.length})</OpcaoBotao>
           <OpcaoBotao ativo={aba === "pontos"} onClick={() => setAba("pontos")}>Pontuação</OpcaoBotao>
+          <button
+            type="button"
+            onClick={() => setRepaginarSinal((n) => n + 1)}
+            title="Mede de novo e repagina (zera os espaços arrastados). Não muda a ordem."
+            className="ml-auto rounded p-1.5 text-slate-600 hover:bg-slate-100"
+            aria-label="Repaginar"
+          >
+            <RefreshCw className="h-4 w-4" />
+          </button>
+          {isLoggedIn && (
+            <button
+              type="button"
+              onClick={() => setSalvarOpen(true)}
+              disabled={!selectedQuestions.length}
+              title={provaConfig.provaSalvaId ? `Salvar “${provaConfig.provaSalvaNome ?? "prova"}”` : "Salvar prova"}
+              className="rounded p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+              aria-label="Salvar prova"
+            >
+              <Save className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto p-3">
@@ -590,8 +676,18 @@ export default function DiagramarProvaPage() {
       </aside>
 
       <main className="workspace-diagramar-canvas">
-        <ProvaMontarView variant="diagramar" />
+        <ProvaMontarView variant="diagramar" repaginarSinal={repaginarSinal} />
       </main>
+
+      <SalvarProvaDialog
+        open={salvarOpen}
+        onOpenChange={setSalvarOpen}
+        selections={selections}
+        config={provaConfig}
+        provaSalvaId={provaConfig.provaSalvaId}
+        nomeAtual={provaConfig.provaSalvaNome}
+        onSaved={(prova) => updateProvaConfig({ provaSalvaId: prova.id, provaSalvaNome: prova.nome })}
+      />
 
       <LogoPicker
         open={logoOpen}

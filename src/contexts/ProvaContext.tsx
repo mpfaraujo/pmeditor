@@ -65,6 +65,14 @@ export type ProvaConfig = {
   imageWidths?: Record<string, number>; // imageId → largura em px
   semAlternativas?: string[]; // questionIds (expandidos, ex.: "abc#2") convertidos em discursiva
   espacosResposta?: Record<string, number>; // questionId expandido → altura do retângulo em cm
+  /** Quebra manual (/diagramar): id da questão/conjunto em selectedQuestions → começa na próxima coluna/página */
+  quebras?: Record<string, "coluna" | "pagina">;
+  /** Tabela periódica anexada ao fim (só faz sentido com questões de Química). null/undefined = sem */
+  tabelaPeriodica?: { size: "a4-landscape" | "meia-folha" } | null;
+
+  /** Prova salva aberta (Salvar sobrescreve). Zerado ao limpar a seleção. */
+  provaSalvaId?: number;
+  provaSalvaNome?: string;
 };
 
 export type Selection =
@@ -245,6 +253,7 @@ export function ProvaProvider({ children }: { children: ReactNode }) {
   const clearAll = () => {
     setSelectedQuestions([]);
     setSetSelectionsById({});
+    setProvaConfig((prev) => ({ ...prev, provaSalvaId: undefined, provaSalvaNome: undefined }));
   };
 
   // EXISTENTE (idêntico)
