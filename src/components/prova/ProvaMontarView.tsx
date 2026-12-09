@@ -48,7 +48,7 @@ import {
   type LayoutItem,
   type PageLayout,
 } from "@/lib/pagination";
-import { blocoDaQuestao, ordenarPorBloco } from "@/lib/diagramar";
+import { blocoDaQuestao, ordenarPorBloco, temQuimica } from "@/lib/diagramar";
 
 import { getBaseText } from "@/lib/baseTexts";
 import { resolveMountedLineRefs, injectLineNumbers } from "@/lib/lineRefMeasure";
@@ -195,7 +195,14 @@ function collectPrintFlowDebug(phase: string) {
 
 export type ProvaMontarVariant = "montar" | "diagramar";
 
-export default function ProvaMontarView({ variant = "montar" }: { variant?: ProvaMontarVariant }) {
+export default function ProvaMontarView({
+  variant = "montar",
+  repaginarSinal = 0,
+}: {
+  variant?: ProvaMontarVariant;
+  /** /diagramar: cada incremento repagina e zera os spacers (nunca mexe na ordem) */
+  repaginarSinal?: number;
+}) {
 
   const router = useRouter();
   const { user } = useAuth();
@@ -295,6 +302,12 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
 
   // Versão manual de re-paginação (imagem resize não re-pagina automaticamente)
   const [repaginateVersion, setRepaginateVersion] = useState(0);
+  useEffect(() => {
+    if (!repaginarSinal) return;
+    setSpacers(new Map());
+    setCommittedSpacers(new Map());
+    setRepaginateVersion((v) => v + 1);
+  }, [repaginarSinal]);
 
   // Questões com opções em linha (oneparchoices)
   const [inlineOptionsSet, setInlineOptionsSet] = useState<Set<string>>(
@@ -370,19 +383,11 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
     });
   }, [orderedList]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Tabela Periódica
-  const [showTabelaPeriodica, setShowTabelaPeriodica] = useState(false);
-  const [tabelaPeriodicaSize, setTabelaPeriodicaSize] = useState<TabelaSize>("a4-landscape");
-
-  // Detecta se há questões de Química entre as selecionadas
-  const isQuimica = useMemo(() => {
-    const norm = (s: string) =>
-      s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    return orderedList.some((q: any) => {
-      const d = q?.metadata?.disciplina ?? "";
-      return norm(d) === "quimica";
-    });
-  }, [orderedList]);
+  // Tabela Periódica (persistente no ProvaConfig; editável no /montar e no /diagramar)
+  const isQuimica = useMemo(() => temQuimica(orderedList as any[]), [orderedList]);
+  const showTabelaPeriodica = isQuimica && !!provaConfig.tabelaPeriodica;
+  const tabelaPeriodicaSize: TabelaSize = provaConfig.tabelaPeriodica?.size ?? "a4-landscape";
+  const setTabelaPeriodicaSize = (size: TabelaSize) => updateProvaConfig({ tabelaPeriodica: { size } });
 
   const handleToggleInlineOptions = (id: string) => {
     setInlineOptionsSet(prev => {
@@ -846,8 +851,36 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
         [...inlineOptionsSet].sort(),
         [...semAlternativasSet].sort(),
         provaConfig.espacosResposta ?? {},
+        provaConfig.quebras ?? {},
       ])
     : "";
+
+  // Quebra manual (id da questão/conjunto → próxima coluna/página). Aplica-se ao 1º
+  // elemento expandido do grupo (texto base), nunca no meio de um conjunto.
+  // Passe B usa índices locais (i - inicioB), como os spacers.
+  const [quebrasA, quebrasB] = useMemo(() => {
+    const a = new Map<number, "coluna" | "pagina">();
+    const b = new Map<number, "coluna" | "pagina">();
+    const quebras = ordemTravada ? provaConfig.quebras : undefined;
+    if (!quebras || !Object.keys(quebras).length) return [a, b];
+    const inicioGrupo = new Map<string, number>(); // parentId → 1º índice expandido
+    const primeiroPorId = new Map<string, number>(); // id da seleção → 1º índice expandido
+    expandedQuestions.forEach((q: any, i) => {
+      const grupo = q?.__setBase?.parentId ?? q?.__set?.parentId;
+      if (grupo && !inicioGrupo.has(grupo)) inicioGrupo.set(grupo, i);
+      const raiz = String(q?.metadata?.id ?? "").split("#")[0];
+      if (raiz && !q?.__setBase && !primeiroPorId.has(raiz)) primeiroPorId.set(raiz, i);
+    });
+    for (const [id, tipo] of Object.entries(quebras)) {
+      let i = primeiroPorId.get(id);
+      if (i === undefined) continue;
+      const grupo = (expandedQuestions[i] as any)?.__set?.parentId;
+      if (grupo && inicioGrupo.has(grupo)) i = inicioGrupo.get(grupo)!;
+      if (hibrido && i >= inicioB) b.set(i - inicioB, tipo);
+      else a.set(i, tipo);
+    }
+    return [a, b];
+  }, [ordemTravada, provaConfig.quebras, expandedQuestions, hibrido, inicioB]);
 
   // Spacers têm chave global q${i}; o passe B pagina com índices locais (i - inicioB)
   const [spacersA, spacersB] = useMemo(() => {
@@ -871,6 +904,7 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
       optimizeLayout: !(manualOrder || ordemTravada),
       setGroups,
       spacers: spacersA,
+      breaksBefore: quebrasA,
     },
     questionCount: expandedA.length,
     dependencies: [
@@ -891,6 +925,7 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
       skipHeader: true,
       setGroups: setGroupsB,
       spacers: spacersB,
+      breaksBefore: quebrasB,
     },
     questionCount: expandedB.length,
     dependencies: [
@@ -1606,7 +1641,9 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => setShowTabelaPeriodica((v) => !v)}
+                  onClick={() =>
+                    updateProvaConfig({ tabelaPeriodica: showTabelaPeriodica ? null : { size: tabelaPeriodicaSize } })
+                  }
                   className={`h-6 text-xs px-2 ${showTabelaPeriodica ? "bg-emerald-200" : ""}`}
                 >
                   {showTabelaPeriodica ? <CheckSquare className="h-3 w-3 mr-1" /> : <Square className="h-3 w-3 mr-1" />}
@@ -1795,8 +1832,12 @@ export default function ProvaMontarView({ variant = "montar" }: { variant?: Prov
           open={salvarDialogOpen}
           onOpenChange={setSalvarDialogOpen}
           selections={selections}
+          config={provaConfig.numeracaoFixa ? provaConfig : undefined}
+          provaSalvaId={provaConfig.provaSalvaId}
+          nomeAtual={provaConfig.provaSalvaNome}
           onSaved={(prova) => {
             setSalvarDialogOpen(false);
+            updateProvaConfig({ provaSalvaId: prova.id, provaSalvaNome: prova.nome });
           }}
         />
       </PaginatedA4>

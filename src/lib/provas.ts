@@ -1,6 +1,6 @@
 // src/lib/provas.ts
 
-import type { Selection } from "@/contexts/ProvaContext";
+import type { ProvaConfig, Selection } from "@/contexts/ProvaContext";
 
 export interface ProvaSalva {
   id: number;
@@ -8,6 +8,8 @@ export interface ProvaSalva {
   nome: string;
   disciplina: string | null;
   selections: Selection[];
+  /** Diagramação salva (null = prova antiga, só seleção) */
+  config?: Partial<ProvaConfig> | null;
   created_at: string;
   updated_at: string;
 }
@@ -47,8 +49,29 @@ export async function createProva(payload: {
   nome: string;
   disciplina?: string;
   selections: Selection[];
+  config?: Partial<ProvaConfig>;
 }): Promise<ProvaSalva> {
   const res = await fetch(`${BASE_URL}/create.php`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Session-Token": getSessionToken(),
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await handle(res);
+  return data.prova;
+}
+
+/** Sobrescreve uma prova salva (só o dono). */
+export async function updateProva(payload: {
+  id: number;
+  nome?: string;
+  disciplina?: string;
+  selections: Selection[];
+  config?: Partial<ProvaConfig>;
+}): Promise<ProvaSalva> {
+  const res = await fetch(`${BASE_URL}/update.php`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json; charset=utf-8",

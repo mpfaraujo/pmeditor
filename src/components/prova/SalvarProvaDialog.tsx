@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { Selection } from "@/contexts/ProvaContext";
-import { createProva, type ProvaSalva } from "@/lib/provas";
+import { useEffect, useState } from "react";
+import type { ProvaConfig, Selection } from "@/contexts/ProvaContext";
+import { createProva, updateProva, type ProvaSalva } from "@/lib/provas";
 import {
   Dialog,
   DialogContent,
@@ -20,6 +20,11 @@ type SalvarProvaDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   selections: Selection[];
+  /** Diagramação a salvar junto (trilha /diagramar). Ausente = só a seleção. */
+  config?: Partial<ProvaConfig>;
+  /** Prova salva aberta: "Salvar" sobrescreve; "Salvar como nova" cria outra. */
+  provaSalvaId?: number;
+  nomeAtual?: string;
   onSaved?: (prova: ProvaSalva) => void;
 };
 
@@ -27,6 +32,9 @@ export function SalvarProvaDialog({
   open,
   onOpenChange,
   selections,
+  config,
+  provaSalvaId,
+  nomeAtual,
   onSaved,
 }: SalvarProvaDialogProps) {
   const [nome, setNome] = useState("");
@@ -34,18 +42,38 @@ export function SalvarProvaDialog({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSalvar = async () => {
+  // Prova já salva: abre com o nome atual
+  useEffect(() => {
+    if (open && provaSalvaId && nomeAtual) setNome(nomeAtual);
+  }, [open, provaSalvaId, nomeAtual]);
+
+  // O id/nome da prova aberta não vai para o banco dentro do config
+  const configLimpo = config
+    ? (({ provaSalvaId: _id, provaSalvaNome: _nome, ...resto }) => resto)(config)
+    : undefined;
+
+  const handleSalvar = async (sobrescrever: boolean) => {
     if (!nome.trim()) return;
 
     setLoading(true);
     setError(null);
 
     try {
-      const prova = await createProva({
-        nome: nome.trim(),
-        disciplina: disciplina.trim() || undefined,
-        selections,
-      });
+      const prova =
+        sobrescrever && provaSalvaId
+          ? await updateProva({
+              id: provaSalvaId,
+              nome: nome.trim(),
+              ...(disciplina.trim() ? { disciplina: disciplina.trim() } : {}),
+              selections,
+              config: configLimpo,
+            })
+          : await createProva({
+              nome: nome.trim(),
+              disciplina: disciplina.trim() || undefined,
+              selections,
+              config: configLimpo,
+            });
 
       onSaved?.(prova);
       setNome("");
@@ -64,7 +92,11 @@ export function SalvarProvaDialog({
         <DialogHeader>
           <DialogTitle>Salvar Prova</DialogTitle>
           <DialogDescription>
-            Salve a seleção atual de questões para reutilizar depois.
+            {provaSalvaId
+              ? "Esta prova já está salva: “Salvar” substitui a versão anterior."
+              : config
+                ? "Salva as questões e a diagramação (ordem, colunas, quebras, ajustes)."
+                : "Salve a seleção atual de questões para reutilizar depois."}
           </DialogDescription>
         </DialogHeader>
 
@@ -108,8 +140,17 @@ export function SalvarProvaDialog({
           >
             Cancelar
           </Button>
+          {provaSalvaId && (
+            <Button
+              variant="outline"
+              onClick={() => handleSalvar(false)}
+              disabled={!nome.trim() || loading}
+            >
+              Salvar como nova
+            </Button>
+          )}
           <Button
-            onClick={handleSalvar}
+            onClick={() => handleSalvar(true)}
             disabled={!nome.trim() || loading}
           >
             {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}

@@ -29,6 +29,8 @@ export function ProvasTab() {
     updateColumnLayout,
     setSetSelection,
     clearSetSelections,
+    updateProvaConfig,
+    resetProvaConfig,
   } = useProva();
 
   const [provas, setProvas] = useState<ProvaSalva[]>([]);
@@ -109,8 +111,16 @@ export function ProvasTab() {
         description: `Prova "${prova.nome}" carregada com sucesso`,
       });
 
-      // 4. Redirecionar para montagem
-      router.push("/editor/prova/selecionar-layout");
+      // 4. Prova diagramada: restaura a diagramação inteira e abre no /diagramar.
+      //    Prova antiga (sem config): fluxo clássico pelo selecionar-layout.
+      if (prova.config) {
+        resetProvaConfig();
+        updateProvaConfig({ ...prova.config, provaSalvaId: prova.id, provaSalvaNome: prova.nome });
+        router.push("/editor/prova/diagramar");
+      } else {
+        updateProvaConfig({ provaSalvaId: prova.id, provaSalvaNome: prova.nome });
+        router.push("/editor/prova/selecionar-layout");
+      }
 
     } catch (err: any) {
       console.error("Erro ao carregar prova:", err);

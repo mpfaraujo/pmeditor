@@ -99,6 +99,12 @@ export function somarPontos(valores: string[]): number | null {
    ============================================================ */
 
 /** Mesma chave de agrupamento por texto base usada no /montar (baseTextIds + legado baseTextId). */
+/** Há questão de Química na seleção? (habilita a tabela periódica) */
+export function temQuimica(questions: Q[]): boolean {
+  const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return questions.some((q) => norm(String(q?.metadata?.disciplina ?? "")) === "quimica");
+}
+
 export function chaveTextoBase(q: Q): string | null {
   const meta = q?.metadata ?? {};
   const ids: string[] = Array.isArray(meta.baseTextIds)

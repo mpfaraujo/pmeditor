@@ -104,6 +104,7 @@ const [logoPlaceholder, setLogoPlaceholder] = useState<string>(
       questionHeaderVariant,
       numeracaoFixa: false, // trilha clássica: bin-packing livre
       colunasMistas: undefined, // diagramação híbrida só existe na trilha /diagramar
+      quebras: undefined, // quebra manual também
     } as any);
 
     router.push("/editor/prova/montar");
