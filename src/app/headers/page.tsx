@@ -33,12 +33,13 @@ const LAYOUT_NOMES: Record<number, string> = {
   9: "Layout 9 - Moderno",
   10: "Layout 10 - Completo",
   11: "Layout 11 - Legenda (H3)",
+  12: "Layout 12 - Legenda (H3) sem moldura",
 };
 
 function DemoHeadersPageContent() {
   const [layoutAtivo, setLayoutAtivo] = useState<number>(0);
 
-  const layouts = Array.from({ length: 12 }, (_, i) => ({ id: i, nome: LAYOUT_NOMES[i] }));
+  const layouts = Array.from({ length: 13 }, (_, i) => ({ id: i, nome: LAYOUT_NOMES[i] }));
 
   return (
     <div className="support-page">

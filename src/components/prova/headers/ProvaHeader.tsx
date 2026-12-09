@@ -867,17 +867,18 @@ function CampoLegenda({
   );
 }
 
-/** Layout11 — "H3": logo em coluna própria, campos com legenda, barra de aviso clara, sem moldura. */
-function Layout11({
+/** Layout11/12 — "H3": logo em coluna própria, campos com legenda, faixa de aviso cinza em "L".
+ *  11 = com moldura preta; 12 = sem moldura. */
+function LayoutH3({
   logoUrl, logoPlaceholder, onLogoClick, isEditable,
   nome, turma, professor, disciplina, data, nota, instituicao,
-  onFieldChange,
-}: ProvaHeaderProps) {
+  onFieldChange, moldura,
+}: ProvaHeaderProps & { moldura: boolean }) {
   const E = (f: string) => ed(f, !!isEditable, onFieldChange);
   return (
-    <div className="w-[18cm] mb-4 flex bg-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
+    <div className={`w-[18cm] mb-4 flex bg-white box-border [print-color-adjust:exact] [-webkit-print-color-adjust:exact] ${moldura ? "border border-black p-[1px]" : ""}`}>
       <div
-        className={`w-[74px] shrink-0 self-stretch flex items-center justify-center bg-[#f8f9fb] border-r border-[#e3e5e9] ${isEditable ? "cursor-pointer" : "cursor-default"}`}
+        className={`w-[74px] shrink-0 self-stretch flex items-center justify-center bg-[#dfe3e8] ${isEditable ? "cursor-pointer" : "cursor-default"}`}
         onClick={isEditable ? onLogoClick : undefined}
       >
         {logoUrl ? (
@@ -887,7 +888,7 @@ function Layout11({
         )}
       </div>
 
-      <div className="flex-1 min-w-0 box-border py-[10px] px-[6px] flex flex-col justify-center gap-[6px]">
+      <div className="flex-1 min-w-0 box-border pt-[10px] px-[6px] flex flex-col justify-end gap-[6px]">
         <div className="flex gap-[8px] h-[32px]">
           <CampoLegenda label="Nome" flex={3} editAttrs={E("nome")}>{nome ?? ""}</CampoLegenda>
           <CampoLegenda label="Turma" flex={1} editAttrs={E("turma")}>{turma ?? ""}</CampoLegenda>
@@ -899,7 +900,7 @@ function Layout11({
           <CampoLegenda label="Nota" flex={1} editAttrs={E("nota")}>{nota ?? ""}</CampoLegenda>
         </div>
         <div
-          className="bg-[#f1f3f6] text-[#3a4150] text-center text-[12px] font-semibold py-[5px] rounded-[4px] outline-none min-h-[1.5em]"
+          className="-mx-[6px] bg-[#dfe3e8] text-[#2a303c] text-center text-[12px] font-semibold py-[5px] outline-none min-h-[1.5em]"
           {...E("instituicao")}
         >
           {instituicao ?? ""}
@@ -907,6 +908,14 @@ function Layout11({
       </div>
     </div>
   );
+}
+
+function Layout11(props: ProvaHeaderProps) {
+  return <LayoutH3 {...props} moldura />;
+}
+
+function Layout12(props: ProvaHeaderProps) {
+  return <LayoutH3 {...props} moldura={false} />;
 }
 
 // ─── componente principal ────────────────────────────────────────────────────
@@ -924,6 +933,7 @@ const LAYOUT_MAP: Record<number, React.ComponentType<ProvaHeaderProps>> = {
   9: Layout9,
   10: Layout10,
   11: Layout11,
+  12: Layout12,
 };
 
 export function ProvaHeader(props: ProvaHeaderProps) {

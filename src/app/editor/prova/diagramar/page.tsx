@@ -28,7 +28,7 @@ import {
 
 type Aba = "prova" | "ordem" | "pontos";
 
-const headerOptions: DotPickerOption[] = Array.from({ length: 12 }, (_, i) => ({
+const headerOptions: DotPickerOption[] = Array.from({ length: 13 }, (_, i) => ({
   value: i,
   title: i === 0 ? "Cabeçalho original" : `Cabeçalho ${i}`,
   ariaLabel: `Cabeçalho ${i}`,

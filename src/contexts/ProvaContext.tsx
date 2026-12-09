@@ -47,8 +47,8 @@ export type ProvaConfig = {
   logoPlaceholder: string;
 
 
-  // header layout (0..11)
-  headerLayout: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+  // header layout (0..12)
+  headerLayout: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
   questionHeaderVariant: 0 | 1 | 2 | 3 | 4;
 
   // trilha "diagramar" (aditivo; vazio = comportamento clássico)
@@ -155,7 +155,7 @@ function isSetDoc(doc: PMNode | null): boolean {
 
 function normalizeHeaderLayout(v: any): ProvaConfig["headerLayout"] {
   const n = typeof v === "number" ? v : Number(v);
-  if (Number.isInteger(n) && n >= 0 && n <= 11) return n as ProvaConfig["headerLayout"];
+  if (Number.isInteger(n) && n >= 0 && n <= 12) return n as ProvaConfig["headerLayout"];
   return 0;
 }
 
