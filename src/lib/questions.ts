@@ -107,6 +107,12 @@ export async function listQuestions(params?: {
   anos?: string[];
   myQuestions?: boolean;
   hasPendingImage?: boolean;
+  /** Só questões usadas nas provas salvas do usuário */
+  usadasEmProvas?: boolean;
+  /** Com usadasEmProvas: só provas criadas neste ano */
+  usadasAno?: number;
+  /** Só questões de uma prova salva específica */
+  provaId?: number;
 }) {
   const q = new URLSearchParams();
   q.set("page", String(params?.page ?? 1));
@@ -151,12 +157,18 @@ export async function listQuestions(params?: {
   if (params?.hasPendingImage) {
     q.set("has_pending_image", "1");
   }
+  if (params?.provaId) {
+    q.set("prova_id", String(params.provaId));
+  } else if (params?.usadasEmProvas) {
+    q.set("usadas_em_provas", "1");
+    if (params.usadasAno) q.set("usadas_ano", String(params.usadasAno));
+  }
 
   const headers: Record<string, string> = {};
 
-  // Filtro "minhas questões" precisa da sessão pro backend saber quem é.
-  // Fora disso a rota é pública, nenhum header de auth.
-  if (params?.myQuestions) {
+  // Filtros "minhas questões" / "usadas nas minhas provas" precisam da sessão
+  // pro backend saber quem é. Fora disso a rota é pública, nenhum header de auth.
+  if (params?.myQuestions || params?.usadasEmProvas || params?.provaId) {
     const sessionToken = typeof window !== "undefined" ? localStorage.getItem("pmeditor:session") : null;
     if (sessionToken) {
       headers["X-Session-Token"] = sessionToken;

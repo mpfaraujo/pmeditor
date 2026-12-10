@@ -70,6 +70,8 @@ function hasAnyFilter(filters: Partial<FilterValuesWithMy>): boolean {
     filters.rootType ||
     filters.concursos?.length ||
     filters.anos?.length ||
+    filters.usadas ||
+    filters.prova ||
     filters.myQuestions
   );
 }
@@ -145,7 +147,20 @@ export default function QuestoesPage() {
     setShowDraftBanner(false);
   };
 
-  useEffect(() => { setWorkspaceMounted(true); load(EMPTY_FILTERS, 1); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setWorkspaceMounted(true);
+    // "Ver questões" de uma prova salva (Minha Área) chega como ?prova=ID&nome=...
+    const sp = new URLSearchParams(window.location.search);
+    const provaId = Number(sp.get("prova"));
+    const initial: FilterValues = provaId > 0
+      ? { ...EMPTY_FILTERS, prova: { id: provaId, nome: sp.get("nome") || `#${provaId}` } }
+      : EMPTY_FILTERS;
+    if (initial.prova) {
+      filterState.setFilters(initial);
+      setActiveFilters(initial);
+    }
+    load(initial, 1);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const handleSelectionLimit = (event: Event) => {
@@ -186,6 +201,11 @@ export default function QuestoesPage() {
       if (filters.concursos?.length) baseParams.concursos = filters.concursos;
       if (filters.anos?.length) baseParams.anos = filters.anos;
       if (filters.myQuestions) baseParams.myQuestions = true;
+      if (filters.prova) baseParams.provaId = filters.prova.id;
+      else if (filters.usadas) {
+        baseParams.usadasEmProvas = true;
+        if (filters.usadas !== "todas") baseParams.usadasAno = Number(filters.usadas);
+      }
 
       // Buscar APENAS a página solicitada
       const response: any = await listQuestions({
@@ -476,7 +496,7 @@ export default function QuestoesPage() {
                       if (tagSearchDebounceRef.current) clearTimeout(tagSearchDebounceRef.current);
                       tagSearchDebounceRef.current = setTimeout(() => load(next, 1), 400);
                     }}
-                    placeholder="Buscar por tag…"
+                    placeholder="Buscar no enunciado ou nas tags…"
                     className="h-11 rounded-lg border-slate-300 bg-white pl-10 text-sm"
                   />
                 </div>

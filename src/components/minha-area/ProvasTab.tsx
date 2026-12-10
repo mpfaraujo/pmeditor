@@ -8,7 +8,7 @@ import { getQuestion } from "@/lib/questions";
 import { useProva } from "@/contexts/ProvaContext";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ClipboardList, BookOpen, Play, Trash, Loader2 } from "lucide-react";
+import { ClipboardList, BookOpen, Play, Trash, Loader2, Eye } from "lucide-react";
 import { format } from "date-fns";
 import {
   AlertDialog,
@@ -230,6 +230,16 @@ export function ProvasTab() {
                     </CardDescription>
                   </div>
                   <div className="flex shrink-0 gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => router.push(`/editor/questoes?prova=${prova.id}&nome=${encodeURIComponent(prova.nome)}`)}
+                      disabled={loadingProva !== null}
+                      title="Ver as questões desta prova no banco e selecionar as que quiser reaproveitar"
+                    >
+                      <Eye className="h-4 w-4 mr-1" />
+                      Ver questões
+                    </Button>
                     <Button
                       size="sm"
                       onClick={() => handleCarregar(prova)}

@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { normalizeAssunto, normalizeDisciplina, groupAssuntosByArea } from "@/data/assuntos";
+import { useAuth } from "@/contexts/AuthContext";
+import { listProvas } from "@/lib/provas";
 import { Search, ChevronDown, ChevronRight, X, Loader2, SlidersHorizontal } from "lucide-react";
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
@@ -19,11 +21,16 @@ export interface FilterValues {
   rootType: string;
   concursos: string[];
   anos: string[];
+  /** Usadas nas minhas provas salvas: "" = não filtra, "todas" = qualquer prova, "2026" = provas salvas naquele ano */
+  usadas: string;
+  /** Questões de uma prova salva específica (vem de "Ver questões" na Minha Área) */
+  prova: { id: number; nome: string } | null;
 }
 
 export const EMPTY_FILTERS: FilterValues = {
   disciplinas: [], assuntos: [], tipos: [], dificuldades: [],
   niveis: [], tags: "", sourceKind: "", rootType: "", concursos: [], anos: [],
+  usadas: "", prova: null,
 };
 
 interface FilterOptions {
@@ -149,7 +156,7 @@ export function useQuestionsFilter({
 
   const [open, setOpen] = useState({
     busca: true, disciplina: true, assunto: true,
-    tipo: true, dificuldade: true, estrutura: false, fonte: false,
+    tipo: true, dificuldade: true, estrutura: false, fonte: false, provas: true,
   });
 
   const [assuntoSearch, setAssuntoSearch] = useState("");
@@ -230,7 +237,8 @@ export function useQuestionsFilter({
     filters.tipos.length > 0 || filters.dificuldades.length > 0 ||
     filters.niveis.length > 0 || filters.tags !== "" ||
     filters.sourceKind !== "" || filters.rootType !== "" ||
-    filters.concursos.length > 0 || filters.anos.length > 0;
+    filters.concursos.length > 0 || filters.anos.length > 0 ||
+    filters.usadas !== "" || filters.prova !== null;
 
   const assuntoGroups = groupAssuntosByArea(options.assuntos, filters.disciplinas[0]);
   const filteredGroups = assuntoSearch.trim()
@@ -254,7 +262,7 @@ export function useQuestionsFilter({
     concursoSearch, setConcursoSearch,
     openAreas, setOpenAreas,
     toggleArr, toggleAreaAssuntos, toggleSection,
-    setAndDispatch, clear,
+    setAndDispatch, setFilters, clear,
     hasAnyFilter, filteredGroups, filteredConcursos,
   };
 }
@@ -278,6 +286,22 @@ export function QuestionsFilterSidebar({
     toggleArr, toggleAreaAssuntos, toggleSection, setAndDispatch, clear,
     hasAnyFilter, filteredGroups, filteredConcursos,
   } = state;
+  const { isLoggedIn } = useAuth();
+
+  // Anos em que o usuário tem prova salva (mais recente primeiro) → um botão por ano
+  const [anosProvas, setAnosProvas] = useState<string[]>([]);
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    let cancelado = false;
+    listProvas()
+      .then(provas => {
+        if (cancelado) return;
+        const anos = new Set(provas.map(p => String(p.created_at ?? "").slice(0, 4)).filter(a => /^\d{4}$/.test(a)));
+        setAnosProvas([...anos].toSorted((a, b) => b.localeCompare(a)));
+      })
+      .catch(() => {});
+    return () => { cancelado = true; };
+  }, [isLoggedIn]);
 
   const visibleDisciplinas = filters.disciplinas.length > 0
     ? options.disciplinas.filter(d => filters.disciplinas.includes(d))
@@ -317,6 +341,49 @@ export function QuestionsFilterSidebar({
 
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
         <div className="px-4 py-2 pb-8 space-y-1">
+          {isLoggedIn && (
+            <div className="border-b pb-1" style={{ borderColor: "rgba(255,255,255,0.08)" }}>
+              <SectionHeader
+                label="Usadas nas minhas provas"
+                count={filters.usadas || filters.prova ? 1 : 0}
+                open={open.provas}
+                onToggle={() => toggleSection("provas")}
+              />
+              {open.provas && (
+                <div className="pb-3 space-y-2">
+                  {filters.prova ? (
+                    <p className="text-[11px] text-[#D7E2EE]">
+                      Mostrando a prova <strong className="text-white">{filters.prova.nome}</strong>.{" "}
+                      <button
+                        type="button"
+                        className="underline text-[#FBC02D] hover:text-white"
+                        onClick={() => setAndDispatch(prev => ({ ...prev, prova: null }))}
+                      >
+                        Sair
+                      </button>
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { value: "", label: "Não filtrar" },
+                        ...anosProvas.map(a => ({ value: a, label: a })),
+                        { value: "todas", label: "Todas" },
+                      ].map(opt => (
+                        <Pill
+                          key={opt.value || "off"}
+                          label={opt.label}
+                          active={filters.usadas === opt.value}
+                          onClick={() => setAndDispatch(prev => ({ ...prev, usadas: opt.value }))}
+                          compact
+                        />
+                      ))}
+                    </div>
+                  )}
+                  <p className="text-[10px] leading-4 text-[#6E84A3]">Só conta provas salvas.</p>
+                </div>
+              )}
+            </div>
+          )}
           <div>
             <SectionHeader
               label="Disciplina"
@@ -966,6 +1033,13 @@ export function ActiveFilterChips({
     chips.push({ label: filters.rootType === "set_questions" ? "Conjunto" : "Individual", onRemove: () => onChange({ ...filters, rootType: "" }) });
   if (filters.tags)
     chips.push({ label: `"${filters.tags}"`, onRemove: () => onChange({ ...filters, tags: "" }) });
+  if (filters.prova)
+    chips.push({ label: `Prova: ${filters.prova.nome}`, onRemove: () => onChange({ ...filters, prova: null }) });
+  else if (filters.usadas)
+    chips.push({
+      label: filters.usadas === "todas" ? "Usadas nas minhas provas" : `Usadas em provas de ${filters.usadas}`,
+      onRemove: () => onChange({ ...filters, usadas: "" }),
+    });
 
   if (chips.length === 0) return null;
 
