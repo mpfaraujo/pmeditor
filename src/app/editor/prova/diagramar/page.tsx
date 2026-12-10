@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RefreshCw, Save } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RefreshCw, Save, Trash2 } from "lucide-react";
 import { useProva, type ColunasMistas, type ProvaConfig } from "@/contexts/ProvaContext";
 import { useAuth } from "@/contexts/AuthContext";
 import ProvaMontarView from "@/components/prova/ProvaMontarView";
@@ -276,6 +276,7 @@ function LinhaOrdem({
   quebra,
   colunasQuebra,
   onQuebra,
+  onExcluir,
 }: {
   pos: number;
   total: number;
@@ -295,6 +296,7 @@ function LinhaOrdem({
   colunasQuebra: 1 | 2;
   /** undefined = controle desabilitado (1ª questão do bloco) */
   onQuebra?: (q: "coluna" | "pagina" | undefined) => void;
+  onExcluir?: () => void;
 }) {
   const [valor, setValor] = useState(String(pos + 1));
   useEffect(() => setValor(String(pos + 1)), [pos]);
@@ -310,6 +312,7 @@ function LinhaOrdem({
 
   return (
     <div className="flex items-start gap-2 rounded-md border border-slate-200 bg-white p-2">
+      <div className="flex shrink-0 flex-col items-center gap-1">
       <input
         type="number"
         min={1}
@@ -326,6 +329,18 @@ function LinhaOrdem({
         className="w-12 shrink-0 rounded border border-slate-300 px-1 py-1 text-center text-sm tabular-nums"
         aria-label="Posição"
       />
+      {onExcluir && (
+        <button
+          type="button"
+          onClick={onExcluir}
+          className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+          title="Excluir questão da prova"
+          aria-label="Excluir questão da prova"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      )}
+      </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span className="text-xs font-semibold text-slate-900">{numeros}</span>
@@ -391,7 +406,7 @@ function LinhaOrdem({
 }
 
 function AbaOrdem() {
-  const { selectedQuestions, selections, updateColumnLayout, provaConfig, updateProvaConfig } = useProva();
+  const { selectedQuestions, selections, updateColumnLayout, provaConfig, updateProvaConfig, removeQuestion } = useProva();
   const quebras = provaConfig.quebras ?? {};
   const setQuebra = (id: string, q: "coluna" | "pagina" | undefined) => {
     const next = { ...quebras };
@@ -458,6 +473,13 @@ function AbaOrdem() {
         quebra={id ? quebras[id] : undefined}
         colunasQuebra={colunasQuebra}
         onQuebra={id && !primeiraDoBloco ? (v) => setQuebra(id, v) : undefined}
+        onExcluir={
+          id
+            ? () => {
+                if (window.confirm(`Excluir ${numeros} da prova?`)) removeQuestion(id);
+              }
+            : undefined
+        }
         destino={cfgRascunho && id ? blocoDaQuestao(selectedQuestions, cfgRascunho, id) : undefined}
         dicaBloco={mistas ? dicaGrupo(pos) : undefined}
         onAlternarBloco={
